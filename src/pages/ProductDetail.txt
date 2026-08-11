@@ -1,0 +1,465 @@
+import { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import {
+  WeatherProduct,
+  WeatherFilters,
+  PlayMode,
+} from '../components/shared/weather';
+import { WeatherImagePlayer } from '../components/core/WeatherDashboard/WeatherImagePlayer';
+import { Button } from '../components/ui/button';
+import { Input } from '../components/ui/input';
+import { Label } from '../components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { ArrowLeft, Menu, X } from 'lucide-react';
+import { cn } from '../components/lib/utils';
+import { fetchWeatherDashboardProductById } from '../services/operations/weatherDashboardAPI';
+import {
+  WeatherDashboardDetailedProduct,
+  WeatherDashboardDetailedProductResponse,
+} from '../components/shared/weather';
+
+export default function ProductDetail() {
+  const { productId } = useParams<{ productId: string }>();
+  const navigate = useNavigate();
+  const [product, setProduct] =
+    useState<WeatherDashboardDetailedProduct | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [filters, setFilters] = useState<WeatherFilters>({
+    date: new Date().toISOString().split('T')[0],
+    utcTime: '12',
+  });
+  const [playMode, setPlayMode] = useState<PlayMode>({
+    type: 'forecast',
+    currentIndex: 0,
+    isPlaying: false,
+    selectedHpa: undefined,
+    selectedForecast: undefined,
+  });
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!productId) return;
+
+    const loadProduct = async () => {
+      try {
+        setLoading(true);
+        const result = await fetchWeatherDashboardProductById({
+          productId: Number(productId),
+          date: filters.date,
+          utc: filters.utcTime,
+        });
+
+        console.log('Updated product:', result);
+
+        setProduct(result);
+
+        setTimeout(
+          () => console.log('After setProduct (delayed):', product),
+          600
+        );
+      } catch (error) {
+        console.error('Error fetching product:', error);
+        setProduct(null);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadProduct();
+  }, [productId, filters.date, filters.utcTime]);
+
+  // useEffect(() => {
+  //   console.log('Updated product:', product);
+  // }, [product]);
+
+  const handleDateChange = (date: string) => {
+    setFilters({ ...filters, date });
+  };
+
+  const handleTimeChange = (utcTime: string) => {
+    setFilters({ ...filters, utcTime });
+  };
+
+  const toggleSidebar = () => {
+    setIsSidebarOpen(!isSidebarOpen);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <p className="text-slate-600">Loading product...</p>
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <h1 className="mb-4 text-2xl font-semibold text-slate-900">
+            Product Not Found
+          </h1>
+          <p className="mb-6 text-slate-600">
+            The requested weather product could not be found.
+          </p>
+          <Link to="/" className="text-blue-600 underline hover:text-blue-700">
+            Return to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  // TODO: adapt this mapping depending on how your API returns images
+  const availableHpaLevels = [...new Set(product.params?.hpa || [])].sort(
+    (a, b) => b - a
+  );
+
+  const availableForecastTimes = [
+    ...(product.params?.forecast_hours?.values || []),
+  ];
+
+  const getFilteredImages = () => {
+    if (!product?.urls) return [];
+
+    if (playMode.type === 'forecast') {
+      if (playMode.selectedForecast) {
+        return product.urls.filter((url) =>
+          url.includes(`day${playMode.selectedForecast}`)
+        );
+      }
+      return product.urls;
+    } else {
+      if (playMode.selectedHpa) {
+        return product.urls.filter((url) =>
+          url.includes(playMode.selectedHpa!.toString())
+        );
+      }
+
+      return product.urls;
+    }
+  };
+
+  const filteredImages = getFilteredImages();
+
+  const handleHpaChange = (hpa: string) => {
+    const hpaValue = parseInt(hpa);
+    setPlayMode({
+      ...playMode,
+      selectedHpa: hpaValue,
+      currentIndex: 0,
+      isPlaying: false,
+    });
+  };
+
+  const handleForecastChange = (forecast: string) => {
+    setPlayMode({
+      ...playMode,
+      selectedForecast: forecast,
+      currentIndex: 0,
+      isPlaying: false,
+    });
+  };
+
+  if (!product) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <h1 className="mb-4 text-2xl font-semibold text-slate-900">
+            Product Not Found
+          </h1>
+          <p className="mb-6 text-slate-600">
+            The requested weather product could not be found.
+          </p>
+          <Link to="/" className="text-blue-600 underline hover:text-blue-700">
+            Return to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen flex-col bg-slate-50">
+      {/* Mobile Header with Toggle */}
+      <div className="flex items-center justify-between bg-orange-500 px-4 py-3 lg:hidden">
+        <div className="flex items-center text-sm text-white">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate('/')}
+            className="mr-2 p-1 text-white hover:bg-white/10"
+          >
+            <ArrowLeft className="size-4" />
+          </Button>
+          <span className="font-medium">Product Detail</span>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={toggleSidebar}
+          className="p-1 text-white hover:bg-white/10"
+        >
+          {isSidebarOpen ? (
+            <X className="size-5" />
+          ) : (
+            <Menu className="size-5" />
+          )}
+        </Button>
+      </div>
+
+      <div className="relative flex flex-1 overflow-hidden">
+        {/* Mobile Overlay */}
+        {isSidebarOpen && (
+          <div
+            className="fixed inset-0 z-40 bg-black bg-opacity-50 lg:hidden"
+            onClick={() => setIsSidebarOpen(false)}
+          />
+        )}
+
+        {/* Main Content - Product Image Player */}
+        <div className="h-full flex-1">
+          <WeatherImagePlayer
+            images={filteredImages}
+            playMode={playMode}
+            onPlayModeChange={setPlayMode}
+          />
+        </div>
+
+        {/* Sidebar - Filters and Controls */}
+        <div
+          className={cn(
+            'fixed inset-y-0 right-0 z-50 flex h-full w-80 transform flex-col overflow-y-scroll border-l border-slate-600 transition-transform duration-300 ease-in-out lg:relative lg:h-screen lg:w-80 lg:transform-none xl:w-96',
+            isSidebarOpen
+              ? 'translate-x-0'
+              : 'translate-x-full lg:translate-x-0'
+          )}
+          style={{ backgroundColor: '#003244' }}
+        >
+          <div className="h-full">
+            {/* Back Button - Hidden on mobile (shown in header instead) */}
+            <div className="hidden border-b border-slate-600 p-6 lg:block">
+              <Button
+                variant="outline"
+                onClick={() => navigate('/')}
+                className="w-full justify-start border-slate-500 bg-transparent text-white hover:bg-slate-600 hover:text-white"
+              >
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back to Dashboard
+              </Button>
+            </div>
+
+            {/* Product Title */}
+            <div className="border-b border-slate-600 p-6">
+              <h2 className="mb-1 text-lg font-semibold text-white">
+                {product.product_name}
+              </h2>
+              <p className="text-sm text-slate-300">{product.description}</p>
+            </div>
+
+            {/* Filters Section */}
+            <div className="border-b border-slate-600 p-6">
+              <h3 className="mb-3 text-sm font-medium text-white">Filters</h3>
+
+              <div className="space-y-3">
+                <div>
+                  <Label
+                    htmlFor="date"
+                    className="mb-1 block text-xs font-medium text-slate-300"
+                  >
+                    Date
+                  </Label>
+                  <Input
+                    id="date"
+                    type="date"
+                    value={filters.date}
+                    onChange={(e) => handleDateChange(e.target.value)}
+                    className="h-8 w-full border-slate-500 bg-white text-sm focus:border-blue-400 focus:ring-blue-400"
+                  />
+                </div>
+
+                <div>
+                  <Label
+                    htmlFor="time"
+                    className="mb-1 block text-xs font-medium text-slate-300"
+                  >
+                    UTC Time
+                  </Label>
+                  <Select
+                    value={filters.utcTime}
+                    onValueChange={handleTimeChange}
+                  >
+                    <SelectTrigger className="h-8 w-full border-slate-500 bg-white text-sm focus:border-blue-400 focus:ring-blue-400">
+                      <SelectValue placeholder="Select UTC time" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="00">00 UTC</SelectItem>
+                      <SelectItem value="12">12 UTC</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <Button
+                  size="sm"
+                  className="w-full bg-orange-500 text-white hover:bg-orange-600"
+                >
+                  Update
+                </Button>
+              </div>
+            </div>
+
+            {/* Play Mode Controls */}
+            <div className="border-b border-slate-600 p-6">
+              <h3 className="mb-3 text-sm font-medium text-white">Play Mode</h3>
+
+              <div className="space-y-3">
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant={
+                      playMode.type === 'forecast' ? 'default' : 'outline'
+                    }
+                    onClick={() =>
+                      setPlayMode({
+                        ...playMode,
+                        type: 'forecast',
+                        currentIndex: 0,
+                        isPlaying: false,
+                      })
+                    }
+                    className="flex-1 border-slate-500 bg-slate-600 text-xs text-white hover:bg-slate-500"
+                  >
+                    Forecast Hours
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={playMode.type === 'hpa' ? 'default' : 'outline'}
+                    onClick={() =>
+                      setPlayMode({
+                        ...playMode,
+                        type: 'hpa',
+                        currentIndex: 0,
+                        isPlaying: false,
+                      })
+                    }
+                    className="flex-1 border-slate-500 bg-slate-600 text-xs text-white hover:bg-slate-500"
+                  >
+                    HPA
+                  </Button>
+                </div>
+
+                {/* Forecast Time Dropdown (shown when forecast mode is selected) */}
+                {playMode.type === 'forecast' &&
+                  availableForecastTimes.length > 1 && (
+                    <div>
+                      <Label className="mb-1 block text-xs font-medium text-slate-300">
+                        Forecast Time
+                      </Label>
+                      <Select
+                        value={playMode.selectedForecast || 'all'}
+                        onValueChange={(value) =>
+                          value === 'all'
+                            ? setPlayMode({
+                                ...playMode,
+                                selectedForecast: undefined,
+                                currentIndex: 0,
+                                isPlaying: false,
+                              })
+                            : handleForecastChange(value)
+                        }
+                      >
+                        <SelectTrigger className="h-8 w-full border-slate-500 bg-white text-sm focus:border-blue-400 focus:ring-blue-400">
+                          <SelectValue placeholder="Select forecast time" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">
+                            All Forecast Times
+                          </SelectItem>
+                          {availableForecastTimes.map((time) => (
+                            <SelectItem key={time} value={time.toString()}>
+                              {time}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+
+                {/* HPA Level Dropdown (shown when HPA mode is selected) */}
+                {playMode.type === 'hpa' && availableHpaLevels.length > 1 && (
+                  <div>
+                    <Label className="mb-1 block text-xs font-medium text-slate-300">
+                      HPA Level
+                    </Label>
+                    <Select
+                      value={playMode.selectedHpa?.toString() || 'all'}
+                      onValueChange={(value) =>
+                        value === 'all'
+                          ? setPlayMode({
+                              ...playMode,
+                              selectedHpa: undefined,
+                              currentIndex: 0,
+                              isPlaying: false,
+                            })
+                          : handleHpaChange(value)
+                      }
+                    >
+                      <SelectTrigger className="h-8 w-full border-slate-500 bg-white text-sm focus:border-blue-400 focus:ring-blue-400">
+                        <SelectValue placeholder="Select HPA level" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All HPA Levels</SelectItem>
+                        {availableHpaLevels.map((hpa) => (
+                          <SelectItem key={hpa} value={hpa.toString()}>
+                            {hpa} hPa
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Product Information */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <h4 className="mb-3 text-xs font-medium uppercase tracking-wide text-white">
+                Information
+              </h4>
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-300">Type:</span>
+                  <span className="text-white">{product.product_type}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-300">Images:</span>
+                  <span className="text-white">{product.urls.length}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-300">Source:</span>
+                  <span className="text-white">NCMRWF</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-300">Model:</span>
+                  <span className="text-white">NCUM</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-300">Updated:</span>
+                  <span className="text-white">
+                    {new Date().toLocaleDateString()}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
